@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Weekly, to notice when a docs URL we cite stops answering.
+    - cron: "17 6 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  snippets:
+    name: Snippets parse
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install shellcheck
+        run: sudo apt-get update && sudo apt-get install -y shellcheck
+
+      - run: make check-snippets
+
+  links:
+    name: Links resolve
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Relative links must resolve on every run; absolute ones are only
+      # fetched on push and on the weekly cron, so a pull request never goes
+      # red because somebody else's site had a bad minute.
+      - name: Check links (offline)
+        if: github.event_name == 'pull_request'
+        run: make check-links ARGS=--offline
+        env:
+          CHECK_LINKS_OFFLINE: "1"
+
+      - name: Check links (online)
+        if: github.event_name != 'pull_request'
+        run: make check-links
+
+  generated:
+    name: errors.md is generated, not edited
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The generator lives in transcodely/api, which is private. Outside
+      # contributors and forks cannot regenerate, so the drift check runs only
+      # where the token exists and the rest of CI still protects the PR.
+      - name: Check out the api generator
+        id: api
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: transcodely/api
+          token: ${{ secrets.API_REPO_TOKEN }}
+          path: .api
+          ref: master
+
+      - uses: actions/setup-go@v5
+        if: steps.api.outcome == 'success'
+        with:
+          go-version-file: .api/go.mod
+          cache-dependency-path: .api/go.sum
+
+      - name: Regenerate and diff
+        if: steps.api.outcome == 'success'
+        run: make errors-check API_REPO=.api
+
+      - name: Skipped
+        if: steps.api.outcome != 'success'
+        run: |
+          echo "No access to transcodely/api — the errors.md drift check was skipped."
+          echo "It runs on pushes to main in the upstream repository."
+
+      # This one needs nothing private: an edited generated file is a bug
+      # regardless of whether we can regenerate it here.
+      - name: The generated file still says it is generated
+        run: |
+          set -e
+          head -8 transcodely/reference/errors.md | grep -q "GENERATED FILE. Do not edit by hand."
+          head -8 transcodely/reference/errors.md | grep -qE "Generated from api commit [0-9a-f]{40}\."
