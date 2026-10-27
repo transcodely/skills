@@ -1,4 +1,5 @@
 // Verify a Transcodely webhook signature in Express.
+//   npm install "@transcodely/sdk@>=0.3.14"
 //
 // The single thing that breaks this: the signature is computed over the RAW
 // request body. express.json() has already parsed and discarded those bytes by
@@ -7,6 +8,7 @@ import express from "express";
 import {
   constructEvent,
   isKnownEvent,
+  WebhookPayloadError,
   WebhookSignatureError,
   WebhookTimestampError,
 } from "@transcodely/sdk";
@@ -24,12 +26,17 @@ app.post(
       // sent for 24 hours and either may be the valid one.
       event = constructEvent(
         req.body,
-        req.header("transcodely-signature"),
+        // A missing header must still be a 400: undefined would throw a
+        // TypeError, answer 500, and a 5xx is retried forever.
+        req.header("transcodely-signature") ?? "",
         process.env.TRANSCODELY_WEBHOOK_SECRET,
       );
     } catch (err) {
       if (err instanceof WebhookSignatureError || err instanceof WebhookTimestampError) {
         return res.status(400).send("invalid signature");
+      }
+      if (err instanceof WebhookPayloadError) {
+        return res.status(400).send("unparseable payload");
       }
       throw err;
     }

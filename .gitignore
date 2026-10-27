@@ -1,2 +1,5 @@
 __pycache__/
 *.pyc
+node_modules/
+# CI clones transcodely/api here to run the drift checks.
+.api/

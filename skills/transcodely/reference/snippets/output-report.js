@@ -1,10 +1,13 @@
 // Read the measurement report for a job's outputs.
+//   npm install "@transcodely/sdk@>=0.3.14"
 //
 // There is no GetOutputReport RPC: the report rides on each JobOutput, so read
 // the job. A report is absent until the output has been measured.
 import { Transcodely } from "@transcodely/sdk";
 
-const client = new Transcodely({ apiKey: process.env.TRANSCODELY_API_KEY });
+const apiKey = process.env.TRANSCODELY_API_KEY;
+if (!apiKey) throw new Error("set TRANSCODELY_API_KEY");
+const client = new Transcodely({ apiKey });
 
 const jobId = process.argv[2];
 if (!jobId) throw new Error("usage: node output-report.js job_...");

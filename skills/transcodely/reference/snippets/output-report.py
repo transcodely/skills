@@ -2,6 +2,8 @@
 
 There is no GetOutputReport RPC: the report rides on each JobOutput, so read the
 job. A report is absent until the output has been measured.
+
+    pip install "transcodely>=0.3.14"
 """
 
 import os

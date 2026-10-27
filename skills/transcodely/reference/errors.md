@@ -2,7 +2,7 @@
 
 <!-- GENERATED FILE. Do not edit by hand.
      Source: transcodely/api, cmd/errors-export over internal/errorcatalog.
-     Generated from api commit 6f9e8f56a3c140416f835f7d8522ad80e6921d16.
+     Generated from api commit a70c23ae884c548e953c32a43352a61d09eb1a75.
      Regenerate with `make errors` in this repo. -->
 
 ## How an error arrives
@@ -28,7 +28,7 @@ These come back from an RPC call. The `error-code` value is the one to branch on
 
 | `error-code` | Connect code | HTTP | What it means | Retry? | What to do |
 |---|---|---|---|---|---|
-| `already_exists` | `already_exists` | 409 | A resource with that identity already exists — a duplicate preset slug, app name, email, membership or plan name. An Idempotency-Key replayed with a DIFFERENT body answers this too. | after a fix | Read the existing resource instead of creating it. On an idempotency conflict, either reuse the original body or use a fresh key; the request body is compared by hash, so it must match byte for byte. |
+| `already_exists` | `already_exists` | 409 | A resource with that identity already exists — a duplicate preset slug, app name, email, membership or plan name. An Idempotency-Key replayed with a DIFFERENT body answers this too. | after a fix | Read the existing resource instead of creating it. On an idempotency conflict, either reuse the original body or use a fresh key; the decoded request is compared by hash, so it must be semantically identical; formatting and JSON field order do not matter. |
 | `api_key_expired` | `unauthenticated` | 401 | The API key passed its expiry. | after a fix | Mint a new key. |
 | `api_key_not_found` | `not_found` | 404 | No API key with that id exists in this app. | no | Check the id. Keys are listed by id and prefix, never by their secret. |
 | `api_key_revoked` | `unauthenticated` | 401 | The API key was revoked. | after a fix | Mint a new key. A revoked key never comes back. |
@@ -39,6 +39,7 @@ These come back from an RPC call. The `error-code` value is the one to branch on
 | `billing_not_configured` | `failed_precondition` | 400 | The deployment has no payment-provider credentials, so a billing operation could not run. | no | Ours to fix. Report it. |
 | `billing_past_due` | `failed_precondition` | 400 | Job admission is refused because the organization has an unpaid statement and the dunning ladder has reached soft-limited or beyond. Work already queued or running is unaffected. | after payment | Surface it to a human with the billing page. Enforcement lifts on the payment webhook, so the next create after payment is admitted. |
 | `billing_provider_unavailable` | `unavailable` | 503 | The payment provider could not be reached. | backoff | Retry shortly. |
+| `captions_required` | `failed_precondition` | 400 | Insights were requested on a video that has no caption track to read. Insights are generated from captions. | after a fix | Generate captions for the video first, wait for the track to be ready, then request insights again. |
 | `forbidden` | `permission_denied` | 403 | The credential is valid and does not carry the permission the RPC needs. | no | Use a credential with the right scope. Organization-level writes need an owner or admin membership, which an API key never has. |
 | `hosting_provisioning_failed` | `unavailable` | 503 | Enabling managed hosting for the app — its storage bucket, managed origin and CDN pull zone — did not complete. The request was well-formed; no job and no video row was created. | backoff | Retry the same request shortly. The provisioning step is idempotent and picks up where it stopped. |
 | `ingest_rule_not_found` | `not_found` | 404 | No ingest rule with that id exists in this app, or it has been deleted. | no | List ingest rules and use an id from the result. |
@@ -48,6 +49,7 @@ These come back from an RPC call. The `error-code` value is the one to branch on
 | `invalid_api_version` | `invalid_argument` | 400 | The Transcodely-Version header is not a calendar date, or names a version the API does not accept. The message lists the supported versions. | after a fix | Send a supported version, or omit the header to get the current one. |
 | `invalid_concurrency_limit` | `invalid_argument` | 400 | A concurrency limit was set to a value that is not usable, or set and cleared in the same request. | after a fix | Send one of the two, with a positive value. |
 | `invalid_credentials` | `invalid_argument` | 400 | Storage-origin credentials are the wrong shape. For Google Cloud Storage the credential must declare "type": "service_account". | after a fix | Supply a service-account key. Workload-identity-federation credentials are refused. |
+| `invalid_input_url` | `invalid_argument` | 400 | The input URL is not a public http(s) address: a non-http scheme, or a host that resolves to a private, loopback or internal network. Raised at create, before anything is provisioned. | after a fix | Use a public http(s) URL, or a signed URL from your storage provider. Private-network and metadata addresses are always refused. |
 | `invalid_webhook_event` | `invalid_argument` | 400 | An event type in enabled_events is not in the catalog. | after a fix | Use a type from the webhook event catalog, or the * wildcard. |
 | `invoice_not_found` | `not_found` | 404 | No invoice with that id exists for this organization. | no | List invoices and use an id from the result. |
 | `job_not_found` | `not_found` | 404 | No job with that id exists in the app the key is scoped to. | no | Check the id, and check the key belongs to the app that created the job. Ids are not shared across apps. |
@@ -99,6 +101,8 @@ Produced only by admin and worker-fleet RPCs. An `ak_` key can never reach them;
 | `invalid_limit` | `invalid_argument` | 400 | A non-positive limit value, an unrecognized quality tier, or a limit set and cleared in the same request. | after a fix | Send one of the two, with a valid value. Staff surface. |
 | `invalid_organization_status` | `failed_precondition` | 400 | The requested organization status is not one the organization can move to. | after a fix | Read the current status first. Staff surface. |
 | `invalid_plan_name` | `invalid_argument` | 400 | The plan name is not usable. | after a fix | Staff surface. |
+| `invalid_rate_card_line` | `invalid_argument` | 400 | A rate-card line is malformed: an unknown charge, a component the charge does not have, a component both set and cleared, a price together with a discount, or a value finer than storage keeps. | after a fix | Fix the named line. Staff surface. |
+| `invalid_rate_card_name` | `invalid_argument` | 400 | The rate-card name is blank. | after a fix | Staff surface. |
 | `invalid_user_status` | `failed_precondition` | 400 | The requested user status is not one the user can move to. | after a fix | Read the current status first. Staff surface. |
 | `invoice_not_payable` | `failed_precondition` | 400 | A statement was minted but could not be marked paid — something moved it out of open in between. | after a fix | Reconcile the statement's state. Staff surface. |
 | `job_not_claimable` | `failed_precondition` | 400 | A worker tried to claim a job that is not claimable. | no | Internal to the worker fleet. |
@@ -107,6 +111,9 @@ Produced only by admin and worker-fleet RPCs. An `ak_` key can never reach them;
 | `plan_has_orgs` | `failed_precondition` | 400 | A plan still assigned to organizations cannot be deleted. Distinct from plan_has_apps because the two are undone in different places. | after a fix | Reassign the organizations first. Staff surface. |
 | `plan_not_found` | `not_found` | 404 | No plan with that id or handle exists. | no | Staff surface. |
 | `pricing_rule_not_found` | `not_found` | 404 | No pricing rule with that id exists. | no | Staff surface. |
+| `rate_card_conflict` | `failed_precondition` | 400 | The rate card changed since the read the edit was based on. The message carries the current updated_at. | after a fix | Re-read the card, reapply the edit to the current version, and resubmit. Staff surface. |
+| `rate_card_in_use` | `failed_precondition` | 400 | A rate card still assigned to an app, organization or plan cannot be deleted. The message carries the assignment counts. | after a fix | Detach the card from everything it is assigned to first. Staff surface. |
+| `rate_card_not_found` | `not_found` | 404 | No rate card with that id exists, including when assigning one to an app, organization or plan. | no | Staff surface. |
 | `reason_required` | `invalid_argument` | 400 | An audited admin billing control was called with no reason. | after a fix | State a reason. Staff surface. |
 | `system_plan_protected` | `failed_precondition` | 400 | A plan the platform resolves by handle cannot be deleted, assigned or made default. | no | Staff surface. |
 | `trusted_requires_payment_method` | `failed_precondition` | 400 | billing_treatment = trusted was set on an organization with no payment method on file. | after a fix | Add a payment method, or choose exempt instead. Staff surface. |
@@ -151,6 +158,7 @@ The sentences below are the exact text the API puts on the wire.
 | `output_mismatch` | The encoded file did not match the format requested for this output. No charge was applied; please retry or contact support. |
 | `output_verification_failed` | We could not verify the encoded file before delivering it, so the output was not produced. No charge was applied; please retry. |
 | `packaging_failed` | The encoded media could not be packaged into the requested streaming format. |
+| `per_title_source_too_short` | Per-title analysis needs at least two minutes of source; drop content_aware to encode with the standard ladder. |
 | `quota_exceeded` | Transcoding capacity could not be provisioned for this job. Retrying usually succeeds. |
 | `resource_unavailable` | Transcoding capacity was unavailable for this job. Retrying in a few minutes usually succeeds. |
 | `storage_rate_limited` | The storage provider rate-limited this job. Retrying usually succeeds. |

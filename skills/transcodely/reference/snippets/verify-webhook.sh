@@ -2,7 +2,10 @@
 # Verify a Transcodely webhook signature with nothing but openssl.
 #
 # Use an SDK verifier in real code — this exists to show exactly what is hashed,
-# because that is where hand-rolled verifiers go wrong.
+# because that is where hand-rolled verifiers go wrong. Two shortcuts here are
+# NOT acceptable in production: the secret is passed on the openssl command
+# line, where other local users can read it with ps, and the final comparison
+# is grep, which is not constant-time.
 #
 #   Header: Transcodely-Signature: t=<unix_seconds>,v1=<hex_hmac>
 #   Signed: HMAC-SHA-256(secret, "<t>.<raw body bytes>")

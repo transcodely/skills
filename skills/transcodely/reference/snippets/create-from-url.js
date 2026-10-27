@@ -1,10 +1,12 @@
 // Ingest a remote URL and host it, then wait for it to be playable.
-//   npm install @transcodely/sdk
+//   npm install "@transcodely/sdk@>=0.3.14"
 //
 // app_id is REQUIRED on this RPC even with an ak_ key.
 import { Transcodely } from "@transcodely/sdk";
 
-const client = new Transcodely({ apiKey: process.env.TRANSCODELY_API_KEY });
+const apiKey = process.env.TRANSCODELY_API_KEY;
+if (!apiKey) throw new Error("set TRANSCODELY_API_KEY");
+const client = new Transcodely({ apiKey });
 
 const video = await client.videos.createFromUrl({
   appId: process.env.TRANSCODELY_APP_ID,

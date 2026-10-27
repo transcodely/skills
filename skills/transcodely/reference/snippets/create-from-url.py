@@ -1,6 +1,6 @@
 """Ingest a remote URL and host it, then wait for it to be playable.
 
-    pip install transcodely
+    pip install "transcodely>=0.3.14"
 
 app_id is REQUIRED on this RPC even with an ak_ key.
 """

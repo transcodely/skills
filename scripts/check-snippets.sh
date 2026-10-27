@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Syntax-check every snippet in transcodely/reference/snippets/.
+# Syntax-check every snippet in skills/transcodely/reference/snippets/.
 #
 # This is a syntax gate, not an integration test: nothing here touches the
 # network or needs an API key. It catches the failure that actually happens to
@@ -9,7 +9,7 @@
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
-SNIPPETS="transcodely/reference/snippets"
+SNIPPETS="skills/transcodely/reference/snippets"
 
 fail=0
 checked=0
@@ -21,7 +21,9 @@ echo "== shell =="
 if command -v shellcheck >/dev/null 2>&1; then
   note "shellcheck $(shellcheck --version | awk '/version:/{print $2}')"
 else
-  note "shellcheck not installed — falling back to bash -n (syntax only)"
+  # A missing linter is a failure, not a note: otherwise this prints "all
+  # parse" having linted nothing.
+  bad "shellcheck is not installed — cannot lint the shell snippets"
 fi
 for f in "$SNIPPETS"/*.sh; do
   checked=$((checked + 1))
@@ -39,11 +41,18 @@ done
 echo "== javascript =="
 if command -v node >/dev/null 2>&1; then
   note "node $(node --version)"
+  # `node --check` on a .js file exits 0 for an ES module whatever its syntax,
+  # and every snippet uses top-level import. Only the .mjs extension makes node
+  # really parse it as a module (`--input-type=module --check` is refused), so
+  # each snippet is checked through a .mjs copy.
+  tmp=$(mktemp -d)
   for f in "$SNIPPETS"/*.js; do
     checked=$((checked + 1))
-    # --check parses as an ES module when the file has import/export syntax.
-    node --check "$f" || bad "$f (node --check)"
+    copy="$tmp/$(basename "${f%.js}").mjs"
+    cp "$f" "$copy"
+    node --check "$copy" || bad "$f (node --check)"
   done
+  rm -rf "$tmp"
 else
   bad "node is not installed — cannot check the JavaScript snippets"
 fi

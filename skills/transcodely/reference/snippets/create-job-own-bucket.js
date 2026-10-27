@@ -1,4 +1,5 @@
 // Transcode into a bucket you own. Enum members are TS enums, not strings:
+//   npm install "@transcodely/sdk@>=0.3.14"
 // note that Resolution keeps its RESOLUTION_ prefix while VideoCodec and
 // OutputFormat drop theirs.
 import {
@@ -9,9 +10,14 @@ import {
   QualityTier,
 } from "@transcodely/sdk";
 
-const client = new Transcodely({ apiKey: process.env.TRANSCODELY_API_KEY });
+const apiKey = process.env.TRANSCODELY_API_KEY;
+if (!apiKey) throw new Error("set TRANSCODELY_API_KEY");
+const client = new Transcodely({ apiKey });
 
 const job = await client.jobs.create({
+  // Stable across retries, so a retry returns the original job instead of
+  // creating a second one.
+  idempotencyKey: "order-4711-transcode",
   inputUrl: "https://example.com/source.mp4",
   outputOriginId: process.env.TRANSCODELY_ORIGIN_ID,
   outputPathTemplate: "videos/{job_id}/",

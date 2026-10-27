@@ -21,6 +21,12 @@ while :; do
       printf '%s' "$body" | jq '.job.error_code, .job.error_message'
       break
       ;;
+    awaiting_confirmation)
+      # Delayed start: the job waits for JobService/Confirm (or a cancel, which
+      # still bills the processing fee). It will not move on its own.
+      printf '%s' "$body" | jq '.job.total_estimated_cost'
+      break
+      ;;
   esac
   sleep 5
 done

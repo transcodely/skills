@@ -1,6 +1,8 @@
 """List the app's ingest rules. Start here when an upload did not become a job.
 
 list() returns a Page; auto_paging_iter() walks every page for you.
+
+    pip install "transcodely>=0.3.14"
 """
 
 import os

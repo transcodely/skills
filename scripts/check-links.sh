@@ -22,11 +22,12 @@ OFFLINE=0
 [ "${1:-}" = "--offline" ] && OFFLINE=1
 [ -n "${CHECK_LINKS_OFFLINE:-}" ] && OFFLINE=1
 
-files=$(find transcodely -name '*.md'; echo README.md)
+files=$(find skills -name "*.md"; echo README.md)
 
 fail=0
 relative=0
 absolute=0
+unreachable=0
 
 # strip_code removes fenced code blocks, then inline code spans.
 strip_code() {
@@ -62,7 +63,7 @@ for f in $files; do
     code=$(curl -sS -o /dev/null -w '%{http_code}' -L --max-time 20 "$url" || echo 000)
     case "$code" in
       2*|3*) ;;
-      000) printf 'WARN %s -> %s (unreachable; not failing the build)\n' "$f" "$url" ;;
+      000) printf 'WARN %s -> %s (unreachable)\n' "$f" "$url"; unreachable=$((unreachable + 1)) ;;
       *) printf 'FAIL %s -> %s (HTTP %s)\n' "$f" "$url" "$code"; fail=1 ;;
     esac
   done < <(
@@ -83,6 +84,13 @@ if [ "$relative" -eq 0 ]; then
 fi
 if [ "$absolute" -eq 0 ]; then
   echo "FAIL matched no absolute links at all — the matcher has drifted"
+  exit 1
+fi
+# One unreachable host is somebody else's bad minute and only warns. Every
+# host unreachable is no network at all, and a link check that fetched nothing
+# has checked nothing.
+if [ "$OFFLINE" -eq 0 ] && [ "$unreachable" -eq "$absolute" ]; then
+  echo "FAIL every absolute link was unreachable — no network, so nothing was checked"
   exit 1
 fi
 exit "$fail"

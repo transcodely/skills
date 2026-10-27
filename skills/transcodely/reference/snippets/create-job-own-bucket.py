@@ -2,6 +2,8 @@
 
 The Python resource layer accepts the simplified lowercase wire strings
 directly, so there is no need to import the generated enum constants.
+
+    pip install "transcodely>=0.3.14"
 """
 
 import os
@@ -10,6 +12,9 @@ from transcodely import Transcodely
 
 with Transcodely(api_key=os.environ["TRANSCODELY_API_KEY"]) as client:
     job = client.jobs.create(
+        # Stable across retries, so a retry returns the original job instead
+        # of creating a second one.
+        idempotency_key="order-4711-transcode",
         input_url="https://example.com/source.mp4",
         output_origin_id=os.environ["TRANSCODELY_ORIGIN_ID"],
         output_path_template="videos/{job_id}/",
