@@ -291,11 +291,11 @@ Quote amounts from `GetPricing` rather than from memory. The public list is at
 ## The hosted MCP server
 
 `https://mcp.transcodely.com/mcp`, over streamable HTTP. Two ways in: an `ak_`
-key, or browser OAuth. It exposes **23 tools, 12 of which only read**.[^25]
+key, or browser OAuth. It exposes **27 tools, 13 of which only read**.[^25]
 
 | Tool | Reads only | Notes |
 |---|---|---|
-| `get_ingest_rule`, `get_job_status`, `get_output_report`, `get_pricing`, `get_seo_markup`, `get_transcript`, `get_usage`, `get_video`, `list_ingest_events`, `list_ingest_rules`, `list_jobs`, `list_presets` | yes | |
+| `get_import`, `get_ingest_rule`, `get_job_status`, `get_output_report`, `get_pricing`, `get_seo_markup`, `get_transcript`, `get_usage`, `get_video`, `list_ingest_events`, `list_ingest_rules`, `list_jobs`, `list_presets` | yes | |
 | `create_job`, `create_video_from_url` | no | fetch a caller-supplied URL, so `openWorldHint` is true |
 | `generate_captions` | no | billable; idempotent per video and language |
 | `generate_insights` | no | billable; needs existing captions, and does not re-transcribe |
@@ -303,6 +303,9 @@ key, or browser OAuth. It exposes **23 tools, 12 of which only read**.[^25]
 | `translate_captions` | no | billable per source minute per language; translates existing AI captions, nothing is re-transcribed |
 | `restyle_captions` | no | free; re-cuts existing AI captions into another cue style and replaces that style's track when the job completes; listed only while the deployment has cue styles switched on |
 | `set_default_caption_style` | no | free and immediate; picks which existing caption style the player selects; listed only while the deployment has cue styles switched on |
+| `upload_captions` | no | free; attaches a caption file you already have (SubRip or WebVTT, UTF-8, at most 5 MB) by public URL; a second uploaded track for the same language and kind is refused with `already_exists` unless `replace` is true; a bad file is refused with `text_track_invalid` or `text_track_too_large`; a signed-in user needs the organization **member** role |
+| `create_import` | no | free; quotes a bulk import of 1 to 1000 source URLs and leaves it in `draft`, so nothing is fetched, encoded or charged; a signed-in user needs the organization **member** role |
+| `start_import` | no | **billable**; every item of a draft import becomes a billed hosted video, stopped by the spend cap you pass (`max_spend_eur`) and by the app's monthly limit; show the `create_import` quote and agree the cap first; a signed-in user needs the organization **member** role |
 | `create_preset`, `update_preset` | no | never affects a running or queued job, because a job resolves its preset at create time |
 | `set_spend_limit` | no | **browser OAuth session with an organization Owner or Admin role only**; an API-key session is refused |
 

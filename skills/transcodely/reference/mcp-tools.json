@@ -4,6 +4,444 @@
   },
   "tools": [
     {
+      "name": "create_import",
+      "title": "Create bulk import",
+      "description": "Quote a bulk import of many videos into hosting — the tool for \"bring my library in\" (lessons on another host, a spreadsheet of links). Pass 1 to 1000 items, each a publicly reachable http(s) source URL with an optional title, description, tags, duration_seconds and external_id, plus defaults applied to every item (visibility, default \"unlisted\"; preset, default the app's adaptive ladder; auto_captions, default false; tags). Creates the import in status \"draft\" (imp_...) and returns its quote: item count, known source duration, items without a duration, estimated encode cost and estimated monthly storage in EUR at this app's prices. Nothing is fetched, encoded or charged yet. ALWAYS show the quote to the user and get their go-ahead and a spend cap before calling start_import. An item whose external_id was already imported is skipped (no duplicate video). Every URL is checked up front: one that is not public http(s) fails the whole call with invalid_input_url naming the item.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "defaults": {
+            "additionalProperties": false,
+            "description": "Settings applied to every item.",
+            "properties": {
+              "auto_captions": {
+                "description": "Generate AI captions for every video in the same job (included with hosting, no captions fee). Default false.",
+                "type": "boolean"
+              },
+              "preset": {
+                "description": "Preset (pst_... or slug) for every video. Omit for the app's adaptive streaming ladder.",
+                "type": "string"
+              },
+              "tags": {
+                "description": "Tags for every video that does not set its own (at most 20).",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "visibility": {
+                "description": "Visibility of every video: public, unlisted or private. Omit for the app's hosting default (unlisted if it has none).",
+                "type": "string"
+              }
+            },
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "items": {
+            "description": "The source videos, 1 to 1000.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "description": {
+                  "description": "Description of the hosted video (at most 2000 characters).",
+                  "type": "string"
+                },
+                "duration_seconds": {
+                  "description": "Source duration in seconds, if you know it. Used only for the quote; items without it are counted in unknown_duration_items.",
+                  "type": [
+                    "null",
+                    "number"
+                  ]
+                },
+                "external_id": {
+                  "description": "Your id for this item, unique within the app (e.g. the source system's video id). The dedupe key: an item whose external_id was already imported, or is being imported, is skipped and creates no video, so running the same list again only retries what failed. Omit for no deduplication.",
+                  "type": "string"
+                },
+                "tags": {
+                  "description": "Tags of the hosted video (at most 20). When set they replace the default tags.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "title": {
+                  "description": "Title of the hosted video (at most 255 characters).",
+                  "type": "string"
+                },
+                "url": {
+                  "description": "Publicly reachable http(s) URL of the source video. Private/internal hosts are rejected (SSRF protection). Not fetched until the import is started.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "url"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "max_spend_eur": {
+            "description": "Spend cap in EUR (greater than 0). Optional here; start_import needs one.",
+            "type": [
+              "null",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "app_id": {
+            "type": "string"
+          },
+          "canceled_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "completed_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "counts": {
+            "additionalProperties": false,
+            "properties": {
+              "canceled": {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              "failed": {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              "pending": {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              "running": {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              "skipped": {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              "succeeded": {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "pending",
+              "running",
+              "succeeded",
+              "failed",
+              "skipped",
+              "canceled"
+            ],
+            "type": "object"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "defaults": {
+            "additionalProperties": false,
+            "properties": {
+              "auto_captions": {
+                "type": "boolean"
+              },
+              "auto_translations": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "preset": {
+                "type": "string"
+              },
+              "tags": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "visibility": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "auto_captions"
+            ],
+            "type": "object"
+          },
+          "failed_items": {
+            "description": "The first failed items in submission order (at most 20), each with its error. Present only when include_failed_items was set and an item failed.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "cost_eur": {
+                  "type": [
+                    "null",
+                    "number"
+                  ]
+                },
+                "created_at": {
+                  "type": "string"
+                },
+                "duplicate_of_item_id": {
+                  "type": "string"
+                },
+                "duration_seconds": {
+                  "type": [
+                    "null",
+                    "number"
+                  ]
+                },
+                "error": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "type": [
+                    "null",
+                    "object"
+                  ]
+                },
+                "estimated_cost_eur": {
+                  "type": "number"
+                },
+                "external_id": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "object": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "updated_at": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "video_id": {
+                  "description": "The hosted video (vid_...) this item created, once dispatched. Fetch it with get_video.",
+                  "type": "string"
+                },
+                "warnings": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "code": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "message"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "object",
+                "status",
+                "url",
+                "estimated_cost_eur",
+                "created_at",
+                "updated_at"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "failed_items_total": {
+            "description": "How many items failed in all. Present only when include_failed_items was set.",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "max_spend_eur": {
+            "description": "Spend cap in EUR. Absent until one is set.",
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "object": {
+            "type": "string"
+          },
+          "pause_reason": {
+            "description": "Why a paused import is paused: spend_cap_reached, spend_limit_reached, billing, hosting_unavailable or manual. Absent unless status is paused.",
+            "type": "string"
+          },
+          "quote": {
+            "additionalProperties": false,
+            "properties": {
+              "currency": {
+                "type": "string"
+              },
+              "estimated_encode_eur": {
+                "description": "Estimated encode cost in EUR of the items with a known duration, at this app's prices, including the per-job processing fee.",
+                "type": "number"
+              },
+              "estimated_storage_eur_per_month": {
+                "description": "Estimated monthly storage cost in EUR of the hosted videos. Storage is billed on real bytes.",
+                "type": "number"
+              },
+              "free_encode_seconds_applied": {
+                "description": "Source seconds covered by a free import allowance and left out of estimated_encode_eur. 0 when no allowance applies.",
+                "type": "number"
+              },
+              "item_count": {
+                "description": "Items in the import that will be encoded (skipped duplicates excluded).",
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              "known_duration_seconds": {
+                "description": "Sum of the duration_seconds hints of those items.",
+                "type": "number"
+              },
+              "unknown_duration_items": {
+                "description": "Items without a duration_seconds hint. They are not in estimated_encode_eur; each costs what its real duration costs.",
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "item_count",
+              "known_duration_seconds",
+              "unknown_duration_items",
+              "estimated_encode_eur",
+              "estimated_storage_eur_per_month",
+              "currency",
+              "free_encode_seconds_applied"
+            ],
+            "type": "object"
+          },
+          "reserved_eur": {
+            "description": "Estimated cost in EUR of dispatched items that have not finished.",
+            "type": "number"
+          },
+          "source": {
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          "spent_eur": {
+            "description": "Actual cost in EUR of the items that have finished.",
+            "type": "number"
+          },
+          "started_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "description": "draft, running, paused, completed or canceled.",
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "object",
+          "app_id",
+          "status",
+          "source",
+          "defaults",
+          "spent_eur",
+          "reserved_eur",
+          "quote",
+          "counts",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "name": "create_job",
       "title": "Create transcoding job",
       "description": "Create a transcoding job. Reads a source video from a URL (gs://, s3://, or https://) and produces one or more output renditions. Outputs are written to a storage origin you own (pass output_origin_id); to produce a hosted, playable video instead, use create_video_from_url. Returns the job id, status, and a per-output pricing/status summary. Validation (codec x container compatibility, limits, required fields) is performed server-side and surfaced as a machine-readable error.",
@@ -1648,6 +2086,363 @@
             "type": "string"
           }
         },
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_import",
+      "title": "Get bulk import",
+      "description": "Fetch a bulk import by id (imp_...): status (draft, running, paused, completed, canceled), pause_reason when paused (spend_cap_reached: raise the cap; spend_limit_reached: the app's monthly limit; billing; hosting_unavailable; manual), item counts per status (pending, running, succeeded, failed, skipped, canceled), spent_eur, reserved_eur, max_spend_eur and the quote. Set include_failed_items to also get the first 20 failed items with their error code and message. Poll it every ~30s while status is \"running\"; each succeeded item's video is a hosted video you can open with get_video.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Import to fetch (imp_...).",
+            "type": "string"
+          },
+          "include_failed_items": {
+            "description": "Also return the first failed items (at most 20) with their error code and message.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "app_id": {
+            "type": "string"
+          },
+          "canceled_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "completed_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "counts": {
+            "additionalProperties": false,
+            "properties": {
+              "canceled": {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              "failed": {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              "pending": {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              "running": {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              "skipped": {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              "succeeded": {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "pending",
+              "running",
+              "succeeded",
+              "failed",
+              "skipped",
+              "canceled"
+            ],
+            "type": "object"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "defaults": {
+            "additionalProperties": false,
+            "properties": {
+              "auto_captions": {
+                "type": "boolean"
+              },
+              "auto_translations": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "preset": {
+                "type": "string"
+              },
+              "tags": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "visibility": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "auto_captions"
+            ],
+            "type": "object"
+          },
+          "failed_items": {
+            "description": "The first failed items in submission order (at most 20), each with its error. Present only when include_failed_items was set and an item failed.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "cost_eur": {
+                  "type": [
+                    "null",
+                    "number"
+                  ]
+                },
+                "created_at": {
+                  "type": "string"
+                },
+                "duplicate_of_item_id": {
+                  "type": "string"
+                },
+                "duration_seconds": {
+                  "type": [
+                    "null",
+                    "number"
+                  ]
+                },
+                "error": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "type": [
+                    "null",
+                    "object"
+                  ]
+                },
+                "estimated_cost_eur": {
+                  "type": "number"
+                },
+                "external_id": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "object": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "updated_at": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "video_id": {
+                  "description": "The hosted video (vid_...) this item created, once dispatched. Fetch it with get_video.",
+                  "type": "string"
+                },
+                "warnings": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "code": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "message"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "object",
+                "status",
+                "url",
+                "estimated_cost_eur",
+                "created_at",
+                "updated_at"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "failed_items_total": {
+            "description": "How many items failed in all. Present only when include_failed_items was set.",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "max_spend_eur": {
+            "description": "Spend cap in EUR. Absent until one is set.",
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "object": {
+            "type": "string"
+          },
+          "pause_reason": {
+            "description": "Why a paused import is paused: spend_cap_reached, spend_limit_reached, billing, hosting_unavailable or manual. Absent unless status is paused.",
+            "type": "string"
+          },
+          "quote": {
+            "additionalProperties": false,
+            "properties": {
+              "currency": {
+                "type": "string"
+              },
+              "estimated_encode_eur": {
+                "description": "Estimated encode cost in EUR of the items with a known duration, at this app's prices, including the per-job processing fee.",
+                "type": "number"
+              },
+              "estimated_storage_eur_per_month": {
+                "description": "Estimated monthly storage cost in EUR of the hosted videos. Storage is billed on real bytes.",
+                "type": "number"
+              },
+              "free_encode_seconds_applied": {
+                "description": "Source seconds covered by a free import allowance and left out of estimated_encode_eur. 0 when no allowance applies.",
+                "type": "number"
+              },
+              "item_count": {
+                "description": "Items in the import that will be encoded (skipped duplicates excluded).",
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              "known_duration_seconds": {
+                "description": "Sum of the duration_seconds hints of those items.",
+                "type": "number"
+              },
+              "unknown_duration_items": {
+                "description": "Items without a duration_seconds hint. They are not in estimated_encode_eur; each costs what its real duration costs.",
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "item_count",
+              "known_duration_seconds",
+              "unknown_duration_items",
+              "estimated_encode_eur",
+              "estimated_storage_eur_per_month",
+              "currency",
+              "free_encode_seconds_applied"
+            ],
+            "type": "object"
+          },
+          "reserved_eur": {
+            "description": "Estimated cost in EUR of dispatched items that have not finished.",
+            "type": "number"
+          },
+          "source": {
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          "spent_eur": {
+            "description": "Actual cost in EUR of the items that have finished.",
+            "type": "number"
+          },
+          "started_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "description": "draft, running, paused, completed or canceled.",
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "object",
+          "app_id",
+          "status",
+          "source",
+          "defaults",
+          "spent_eur",
+          "reserved_eur",
+          "quote",
+          "counts",
+          "created_at",
+          "updated_at"
+        ],
         "type": "object"
       }
     },
@@ -4072,6 +4867,367 @@
       }
     },
     {
+      "name": "start_import",
+      "title": "Start bulk import",
+      "description": "Start a draft bulk import (imp_...) — this spends money: each item becomes a billed hosted video, encoded exactly like create_video_from_url. Only call it after the user has seen create_import's quote and agreed to a cap. max_spend_eur (EUR, greater than 0) is the cap, required unless create_import set one: when the next item would go over it the import pauses with spend_cap_reached instead (nothing is lost). The app's monthly spend limit still applies; whichever is lower stops it. Enables managed hosting for the app on first use (a one-way change; hosted storage and delivery then bill at the app's hosting rates). Items are dispatched gradually, leaving room for the app's own uploads. Refused with import_invalid_state when the import is not a draft. Poll get_import until status is \"completed\".",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Draft import to start (imp_...).",
+            "type": "string"
+          },
+          "max_spend_eur": {
+            "description": "Spend cap in EUR (greater than 0). Replaces any cap set at create. Required unless create_import set one.",
+            "type": [
+              "null",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "app_id": {
+            "type": "string"
+          },
+          "canceled_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "completed_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "counts": {
+            "additionalProperties": false,
+            "properties": {
+              "canceled": {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              "failed": {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              "pending": {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              "running": {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              "skipped": {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              "succeeded": {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "pending",
+              "running",
+              "succeeded",
+              "failed",
+              "skipped",
+              "canceled"
+            ],
+            "type": "object"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "defaults": {
+            "additionalProperties": false,
+            "properties": {
+              "auto_captions": {
+                "type": "boolean"
+              },
+              "auto_translations": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "preset": {
+                "type": "string"
+              },
+              "tags": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "visibility": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "auto_captions"
+            ],
+            "type": "object"
+          },
+          "failed_items": {
+            "description": "The first failed items in submission order (at most 20), each with its error. Present only when include_failed_items was set and an item failed.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "cost_eur": {
+                  "type": [
+                    "null",
+                    "number"
+                  ]
+                },
+                "created_at": {
+                  "type": "string"
+                },
+                "duplicate_of_item_id": {
+                  "type": "string"
+                },
+                "duration_seconds": {
+                  "type": [
+                    "null",
+                    "number"
+                  ]
+                },
+                "error": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "type": [
+                    "null",
+                    "object"
+                  ]
+                },
+                "estimated_cost_eur": {
+                  "type": "number"
+                },
+                "external_id": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "object": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "updated_at": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "video_id": {
+                  "description": "The hosted video (vid_...) this item created, once dispatched. Fetch it with get_video.",
+                  "type": "string"
+                },
+                "warnings": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "code": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "message"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "object",
+                "status",
+                "url",
+                "estimated_cost_eur",
+                "created_at",
+                "updated_at"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "failed_items_total": {
+            "description": "How many items failed in all. Present only when include_failed_items was set.",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "max_spend_eur": {
+            "description": "Spend cap in EUR. Absent until one is set.",
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "object": {
+            "type": "string"
+          },
+          "pause_reason": {
+            "description": "Why a paused import is paused: spend_cap_reached, spend_limit_reached, billing, hosting_unavailable or manual. Absent unless status is paused.",
+            "type": "string"
+          },
+          "quote": {
+            "additionalProperties": false,
+            "properties": {
+              "currency": {
+                "type": "string"
+              },
+              "estimated_encode_eur": {
+                "description": "Estimated encode cost in EUR of the items with a known duration, at this app's prices, including the per-job processing fee.",
+                "type": "number"
+              },
+              "estimated_storage_eur_per_month": {
+                "description": "Estimated monthly storage cost in EUR of the hosted videos. Storage is billed on real bytes.",
+                "type": "number"
+              },
+              "free_encode_seconds_applied": {
+                "description": "Source seconds covered by a free import allowance and left out of estimated_encode_eur. 0 when no allowance applies.",
+                "type": "number"
+              },
+              "item_count": {
+                "description": "Items in the import that will be encoded (skipped duplicates excluded).",
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              "known_duration_seconds": {
+                "description": "Sum of the duration_seconds hints of those items.",
+                "type": "number"
+              },
+              "unknown_duration_items": {
+                "description": "Items without a duration_seconds hint. They are not in estimated_encode_eur; each costs what its real duration costs.",
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "item_count",
+              "known_duration_seconds",
+              "unknown_duration_items",
+              "estimated_encode_eur",
+              "estimated_storage_eur_per_month",
+              "currency",
+              "free_encode_seconds_applied"
+            ],
+            "type": "object"
+          },
+          "reserved_eur": {
+            "description": "Estimated cost in EUR of dispatched items that have not finished.",
+            "type": "number"
+          },
+          "source": {
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          "spent_eur": {
+            "description": "Actual cost in EUR of the items that have finished.",
+            "type": "number"
+          },
+          "started_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "description": "draft, running, paused, completed or canceled.",
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "object",
+          "app_id",
+          "status",
+          "source",
+          "defaults",
+          "spent_eur",
+          "reserved_eur",
+          "quote",
+          "counts",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "name": "translate_captions",
       "title": "Translate AI captions",
       "description": "Translate a hosted video's existing AI captions (vid_...) into other languages (ISO 639-2, e.g. eng, ger, spa; up to 10); nothing is re-transcribed. Each language gets a caption track with the source cues' exact timing, its transcript, and a caption rendition in the video's player; with include_insights (default true) the video's ready insights are translated as well. EUR 0.02 per source minute per language, at least EUR 0.05 per language, charged only for languages delivered. A language a still-running translation already covers is listed under in_flight instead of being requested again. Refused with captions_required when the video has no AI captions: run generate_captions first, and with captions_job_in_flight while a restyle of the source language runs. The caption text is processed by Anthropic. Poll get_video or get_job_status until the job completes.",
@@ -5035,6 +6191,108 @@
           "system_preset",
           "created_at",
           "updated_at"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "upload_captions",
+      "title": "Upload a caption file",
+      "description": "Attach a caption file you already have to a hosted video (vid_..., ready or processing) by URL. The file must be SubRip (.srt) or WebVTT (.vtt), UTF-8 (a byte-order mark is fine), at most 5 MB, with cue start times in order and no cue ending more than 5 seconds after the video; overlapping cues are fine. It is downloaded and checked during the call and stored as WebVTT, so the track comes back \"ready\": it appears in the player's caption menu, in get_video and as a transcript, and in the HLS stream once the video's package exists (while the video is still processing it is a sidecar file the player shows, added to the stream when processing finishes); translate_captions and generate_insights can use it as their source. The URL must be public http(s); private or internal addresses are refused. A video holds one uploaded track per language and kind: a second one is refused with already_exists unless replace is true, which replaces it (new track id). A file that is not valid is refused with text_track_invalid, one over 5 MB with text_track_too_large; the message says what to fix. Free.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "description": "subtitles (the default) or captions (for the deaf and hard of hearing, also describing sounds; marked as such in the stream).",
+            "type": "string"
+          },
+          "label": {
+            "description": "Name shown in the player's caption menu, at most 64 characters, without a comma, equals sign or double quote. Omit to use the language's name (English; \"(CC)\" is added for captions).",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "language": {
+            "description": "Language of the captions: ISO 639-1 (en), ISO 639-2 (eng, ger or deu) or BCP 47 (en-US). Returned as ISO 639-2 (eng); a region is not kept.",
+            "type": "string"
+          },
+          "replace": {
+            "description": "Replace the video's existing uploaded track of the same language and kind (it gets a new id; the old one is removed). Default false: a second one is refused with already_exists.",
+            "type": "boolean"
+          },
+          "url": {
+            "description": "Public http(s) URL of the caption file, downloaded during the call. Private or internal addresses are refused (SSRF protection).",
+            "type": "string"
+          },
+          "video_id": {
+            "description": "Hosted video id (vid_...) to attach the caption file to. The video must be ready or processing.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "video_id",
+          "language",
+          "url"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "format": {
+            "description": "Always webvtt: the file is stored as WebVTT.",
+            "type": "string"
+          },
+          "id": {
+            "description": "The caption track (trk_...).",
+            "type": "string"
+          },
+          "in_manifest": {
+            "description": "True when the track is listed in the video's HLS stream; false while the video is still processing (it is added when the stream is ready) or when the video has no HLS stream (the player still shows the track).",
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "language": {
+            "description": "ISO 639-2 language of the track.",
+            "type": "string"
+          },
+          "status": {
+            "description": "ready once attached.",
+            "type": "string"
+          },
+          "uploaded": {
+            "type": "boolean"
+          },
+          "url": {
+            "description": "Fetchable URL of the stored WebVTT file. Present when the video is ready and a URL may be issued for its visibility; signed and short-lived on a token-auth delivery zone, so fetch a fresh one via get_video rather than storing it.",
+            "type": "string"
+          },
+          "video_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "video_id",
+          "language",
+          "kind",
+          "label",
+          "format",
+          "status",
+          "uploaded",
+          "in_manifest"
         ],
         "type": "object"
       }
