@@ -302,7 +302,7 @@ key, or browser OAuth. It exposes **23 tools, 12 of which only read**.[^25]
 | `generate_highlights` | no | billable at the encoding rate on the clipped minutes only; needs ready insights |
 | `translate_captions` | no | billable per source minute per language; translates existing AI captions, nothing is re-transcribed |
 | `restyle_captions` | no | free; re-cuts existing AI captions into another cue style and replaces that style's track when the job completes; listed only while the deployment has cue styles switched on |
-| `set_default_caption_style` | no | free and immediate; picks which existing caption style the player selects |
+| `set_default_caption_style` | no | free and immediate; picks which existing caption style the player selects; listed only while the deployment has cue styles switched on |
 | `create_preset`, `update_preset` | no | never affects a running or queued job, because a job resolves its preset at create time |
 | `set_spend_limit` | no | **browser OAuth session with an organization Owner or Admin role only**; an API-key session is refused |
 
