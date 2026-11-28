@@ -2,7 +2,7 @@
 
 <!-- GENERATED FILE. Do not edit by hand.
      Source: transcodely/api, cmd/errors-export over internal/errorcatalog.
-     Generated from api commit a70c23ae884c548e953c32a43352a61d09eb1a75.
+     Generated from api commit 1c05cd87b02877d72765865e2dafbbeb9d454fc8.
      Regenerate with `make errors` in this repo. -->
 
 ## How an error arrives
@@ -39,8 +39,19 @@ These come back from an RPC call. The `error-code` value is the one to branch on
 | `billing_not_configured` | `failed_precondition` | 400 | The deployment has no payment-provider credentials, so a billing operation could not run. | no | Ours to fix. Report it. |
 | `billing_past_due` | `failed_precondition` | 400 | Job admission is refused because the organization has an unpaid statement and the dunning ladder has reached soft-limited or beyond. Work already queued or running is unaffected. | after payment | Surface it to a human with the billing page. Enforcement lifts on the payment webhook, so the next create after payment is admitted. |
 | `billing_provider_unavailable` | `unavailable` | 503 | The payment provider could not be reached. | backoff | Retry shortly. |
+| `caption_manifest_busy` | `unavailable` | 503 | A caption style change (SetDefaultCaptionStyle, DeleteCaptionStyle) could not rewrite the video's HLS master playlist because it kept changing while it was being rewritten, typically while a caption job on the video was writing it too. Nothing was changed. | backoff | Retry the same request in a few seconds. |
+| `caption_style_not_found` | `not_found` | 404 | SetDefaultCaptionStyle or DeleteCaptionStyle named a style the video's AI captions of that language do not have. VideoTextTrack.style_variant lists the styles a language has. | after a fix | Read the video's text_tracks and name one of the language's style_variant values, or add the style with RestyleCaptions first. |
+| `captions_job_in_flight` | `failed_precondition` | 400 | Captions were restyled while another captions job of the same language (a regeneration, translation or restyle) is still running on the video. The two would replace the same caption track. The message names the running job. | after a fix | Wait for the named job to finish (JobService.Get or the job.* webhooks), then restyle again. |
 | `captions_required` | `failed_precondition` | 400 | Insights were requested on a video that has no caption track to read. Insights are generated from captions. | after a fix | Generate captions for the video first, wait for the track to be ready, then request insights again. |
+| `delivery_regions_update_failed` | `unavailable` | 503 | UpdateHostingConfig changed the app's delivery regions, and the CDN could not confirm the change (it was unavailable or did not answer in time). The change was not saved — nothing in the request was — and the previous delivery regions were restored on the CDN where possible. | backoff | Retry the same request shortly. |
+| `email_not_verified` | `failed_precondition` | 400 | The free trial was requested by a caller that is not a signed-in user with a verified email address. API keys cannot use the trial. | after a fix | Verify the account's email address and sign in again, then retry. Over an API key, create the video without free_trial. |
 | `forbidden` | `permission_denied` | 403 | The credential is valid and does not carry the permission the RPC needs. | no | Use a credential with the right scope. Organization-level writes need an owner or admin membership, which an API key never has. |
+| `free_trial_already_used` | `failed_precondition` | 400 | The organization has already used its free trial (or spent its attempts), or the signed-in user already holds a free trial in another organization. | no | Create the video without free_trial; it is billed at the normal price. GetFreeTrial reports the trial's status. |
+| `free_trial_duration_exceeded` | `invalid_argument` | 400 | A free-trial video is longer than the trial covers (FreeTrial.max_duration_seconds). Usually a job error_code at probe time, when the source's real length is first known: the video ends in status error, nothing is billed, and the trial is handed back. | after a fix | Send the source's length as free_trial.source_duration_seconds so only the first max_duration_seconds are processed, trim the video, or upload it without free_trial. |
+| `free_trial_unavailable_today` | `resource_exhausted` | 429 | The platform's daily free-trial cap is reached. Nothing was claimed: the organization keeps every attempt. | backoff | Offer the trial again from the next UTC day (GetFreeTrial reports unavailable / daily_limit until then), or create the video without free_trial. |
+| `highlights_no_moments` | `failed_precondition` | 400 | The video's insights picked no quotable moment inside the video, so there is nothing to cut highlights around. | no | Regenerate insights (a hint about the content can help), or cut clips yourself with a clip job. |
+| `highlights_require_insights` | `failed_precondition` | 400 | Highlights were requested on a video that has no ready AI insights (in the requested language). Highlights are cut around the moments insights pick. | after a fix | Generate insights for the video (GenerateInsights, or auto_insights at upload), wait for video.insights.ready, then request highlights again. |
+| `hosting_config_busy` | `unavailable` | 503 | UpdateHostingConfig waited too long for another change to the same app's hosting settings to finish; changes to one app are applied one at a time. Nothing in the request was saved. | backoff | Retry the same request in a few seconds. |
 | `hosting_provisioning_failed` | `unavailable` | 503 | Enabling managed hosting for the app — its storage bucket, managed origin and CDN pull zone — did not complete. The request was well-formed; no job and no video row was created. | backoff | Retry the same request shortly. The provisioning step is idempotent and picks up where it stopped. |
 | `ingest_rule_not_found` | `not_found` | 404 | No ingest rule with that id exists in this app, or it has been deleted. | no | List ingest rules and use an id from the result. |
 | `input_not_found` | `invalid_argument` | 400 | Nothing is at the input URL: a 404, a 410, or a host that does not resolve. Raised at create by the reachability probe, and again at fetch time if only the download could tell. | after a fix | Fix the URL. A signed URL that has expired produces this too. |
@@ -74,6 +85,7 @@ These come back from an RPC call. The `error-code` value is the one to branch on
 | `settlement_unavailable` | `failed_precondition` | 400 | Mid-cycle settlement was requested on a deployment with the settlement rail switched off. The RPC exists and the account is eligible; the configuration is missing. | no | Tell the customer the balance is billed when the period closes. |
 | `storage_event_not_found` | `not_found` | 404 | No storage event with that id is visible to this app. | no | List ingest events and use an id from the result. |
 | `storage_event_not_replayable` | `failed_precondition` | 400 | A replay was asked for on an event that is not waiting on anything. Only skipped and failed events can be replayed. | no | Read the event's status first. One that already created a job has nothing to redo. |
+| `translation_busy` | `unavailable` | 503 | A caption translation could not start within its wait bound because other translations were being started at the same moment. Nothing was created or billed. | backoff | Retry the same request in a few seconds. |
 | `unauthorized` | `unauthenticated` | 401 | No usable credential was presented. | after a fix | Send Authorization: Bearer with an ak_ key. JWT failures additionally carry a reason in the X-Auth-Error response metadata. |
 | `user_not_found` | `not_found` | 404 | No user with that id exists. | no | Check the id. Portal surface. |
 | `video_deleted` | `not_found` | 404 | The video existed and has been deleted. Distinct from video_not_found so a client can tell a wrong id from a real deletion. | no | Stop referencing the id. Re-ingest the source if the asset is still wanted. |
@@ -106,7 +118,7 @@ Produced only by admin and worker-fleet RPCs. An `ak_` key can never reach them;
 | `invalid_user_status` | `failed_precondition` | 400 | The requested user status is not one the user can move to. | after a fix | Read the current status first. Staff surface. |
 | `invoice_not_payable` | `failed_precondition` | 400 | A statement was minted but could not be marked paid — something moved it out of open in between. | after a fix | Reconcile the statement's state. Staff surface. |
 | `job_not_claimable` | `failed_precondition` | 400 | A worker tried to claim a job that is not claimable. | no | Internal to the worker fleet. |
-| `org_written_off` | `internal` | 500 | A control was refused because the account is terminal: written off, statements uncollectible, ladder done. | no | Settle or deliberately restore the account, each its own control. Staff surface. |
+| `org_written_off` | `failed_precondition` | 400 | A control was refused because the account is terminal: written off, statements uncollectible, ladder done. | no | Settle or deliberately restore the account, each its own control. Staff surface. |
 | `plan_has_apps` | `failed_precondition` | 400 | A plan still assigned to apps cannot be deleted. | after a fix | Reassign the apps first. Staff surface. |
 | `plan_has_orgs` | `failed_precondition` | 400 | A plan still assigned to organizations cannot be deleted. Distinct from plan_has_apps because the two are undone in different places. | after a fix | Reassign the organizations first. Staff surface. |
 | `plan_not_found` | `not_found` | 404 | No plan with that id or handle exists. | no | Staff surface. |
@@ -144,12 +156,14 @@ The sentences below are the exact text the API puts on the wire.
 | `encoding_oom` | Encoding ran out of memory. Try a lower resolution or fewer outputs in one job. |
 | `encoding_timeout` | Encoding ran past the maximum allowed time and was stopped. |
 | `excessive_lease_loss` | This job was picked up repeatedly without ever completing and was stopped. |
+| `free_trial_duration_exceeded` | The video is longer than the free trial covers. Nothing was charged and the trial is still available; trim the video or upload it without the free trial. |
 | `hetzner_permanent_failure` | Transcoding capacity could not be provisioned for this job. |
 | `input_access_denied` | Access to the input file was denied. Check the credentials and permissions on the source storage. |
 | `input_clip_out_of_range` | The requested clip window falls outside the duration of the input. |
 | `input_corrupt` | The input file could not be read. It appears to be corrupt or truncated. |
 | `input_empty` | The input file is empty (0 bytes). The object exists in your storage but contains no data — verify the upload completed before creating the job. |
 | `input_expired` | The source URL stopped answering after the job was accepted; re-submit with a fresh URL. |
+| `input_no_speech` | No speech was detected in the input audio, so no captions were generated. Check that the file's audio track contains spoken words. |
 | `input_no_video_stream` | The input file contains no video stream, but this job asks for video output. Supply a file with a video track. |
 | `input_not_found` | The input file could not be found at the location provided. |
 | `input_not_hdr` | The input is not HDR, so the requested HDR handling could not be applied. |
@@ -162,6 +176,7 @@ The sentences below are the exact text the API puts on the wire.
 | `quota_exceeded` | Transcoding capacity could not be provisioned for this job. Retrying usually succeeds. |
 | `resource_unavailable` | Transcoding capacity was unavailable for this job. Retrying in a few minutes usually succeeds. |
 | `storage_rate_limited` | The storage provider rate-limited this job. Retrying usually succeeds. |
+| `subtitle_fetch_failed` | The subtitle file for this output could not be fetched from its URL, or is not a valid subtitle file. Check that the URL is public and points to an SRT, WebVTT, ASS or TTML file, then retry. |
 | `upload_failed` | The encoded output could not be uploaded to the destination storage. |
 | `upload_timeout` | Uploading the encoded output timed out. |
 | `watermark_fetch_failed` | The watermark image could not be fetched from the URL provided. |
