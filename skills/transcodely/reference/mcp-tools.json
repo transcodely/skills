@@ -24,7 +24,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "Arbitrary string key/value pairs echoed back on the job.",
+            "description": "Arbitrary string key/value pairs echoed back on the job. Keys starting with transcodely_ are reserved for the platform and refused.",
             "type": "object"
           },
           "output_origin_id": {
@@ -38,10 +38,10 @@
               "properties": {
                 "content_aware": {
                   "additionalProperties": false,
-                  "description": "Content-aware encoding for this output. Billed at 1.5x, and the search needs a source of at least two minutes. Omit it for the quality tier's fixed settings, which is what almost every output wants.",
+                  "description": "Content-aware encoding for this output, billed at 1.5x when the analysis shapes the encode. per_title needs a source of at least two minutes and is refused below that; auto_abr on a shorter source renders its whole ladder at 1.0x instead. Omit it for the quality tier's fixed settings, which is what almost every output wants.",
                   "properties": {
                     "mode": {
-                      "description": "Must be per_title: the encoder searches for the CRF this particular source needs to hit vmaf_target, instead of using the tier's fixed one. auto_abr is not available yet and is rejected.",
+                      "description": "per_title or auto_abr. per_title: the encoder searches for the CRF this particular source needs to hit vmaf_target, instead of using the tier's fixed one, on the rendition you declared. auto_abr (format hls, dash or adaptive only): the API builds a ladder of standard rungs from 480p up to 1080p, never above the source, and the encoder keeps the rungs the content needs; resolution is ignored, and you are billed only for the rungs rendered. This tool sends no ladder bounds, so those defaults apply.",
                       "type": "string"
                     },
                     "vmaf_target": {
@@ -1034,7 +1034,7 @@
     {
       "name": "create_video_from_url",
       "title": "Ingest and host video",
-      "description": "Ingest a remote https:// video and host it in one call — this is the tool for \"transcode and host this, give me a link\". Downloads the URL, transcodes it into an adaptive streaming ladder, and returns a hosted video (vid_...) with status \"processing\". The URL must be publicly reachable over http(s); private/internal targets are rejected (SSRF protection). Visibility follows the app's hosting default, \"unlisted\" when the app has not set one (playable by anyone with the link, not listed publicly). Enables managed hosting for the app on first use — a one-way change, after which hosted storage and egress bill at the standard rates. Set auto_captions: true to caption it in the same job (billed per source minute), and auto_insights: true as well for AI insights over those captions (EUR 0.02 per video + EUR 0.005 per source minute). To finish the job: poll get_video with the returned id every ~10s until status is \"ready\" (typically under a few minutes for a short clip), then give the user playback.player_url — that is the durable, clickable link.",
+      "description": "Ingest a remote https:// video and host it in one call — this is the tool for \"transcode and host this, give me a link\". Downloads the URL, transcodes it into an adaptive streaming ladder, and returns a hosted video (vid_...) with status \"processing\". The URL must be publicly reachable over http(s); private/internal targets are rejected (SSRF protection). Visibility follows the app's hosting default, \"unlisted\" when the app has not set one (playable by anyone with the link, not listed publicly). Enables managed hosting for the app on first use — a one-way change, after which hosted storage and delivery bill at the app's hosting rates (see get_pricing; delivery is priced per region). Set auto_captions: true to caption it in the same job (AI captions are included with hosting, no captions fee), and auto_insights: true as well for AI insights over those captions (EUR 0.05 per video + EUR 0.005 per source minute), and auto_translations to translate the captions (EUR 0.02 per source minute per language, at least EUR 0.05 per language). To finish the job: poll get_video with the returned id every ~10s until status is \"ready\" (typically under a few minutes for a short clip), then give the user playback.player_url — that is the durable, clickable link.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -1045,12 +1045,22 @@
         "additionalProperties": false,
         "properties": {
           "auto_captions": {
-            "description": "Also generate AI captions (WebVTT, language auto-detected) in the same job as the transcode. EUR 0.05 per source minute, only when a caption track is delivered.",
+            "description": "Also generate AI captions (WebVTT, language auto-detected) in the same job as the transcode. Included with hosting: no captions fee.",
             "type": "boolean"
           },
           "auto_insights": {
-            "description": "Also produce AI insights over those captions (summary, chapters, key points, topics); requires auto_captions. EUR 0.02 per video + EUR 0.005 per source minute, only when produced.",
+            "description": "Also produce AI insights over those captions (summary, chapters, key points, topics); requires auto_captions. EUR 0.05 per video + EUR 0.005 per source minute, only when produced.",
             "type": "boolean"
+          },
+          "auto_translations": {
+            "description": "Also translate those captions into these ISO 639-2 languages (e.g. ger, spa, bul), at most 10; requires auto_captions. EUR 0.02 per source minute per language, at least EUR 0.05 per language, only for languages delivered; with auto_insights the insights are translated too. The caption text is processed by Anthropic.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           },
           "description": {
             "description": "Longer description for the hosted video.",
@@ -1059,6 +1069,10 @@
           "preset": {
             "description": "Preset (id like pst_xxx or slug) driving the transcode. Omit to use the app's default adaptive ladder.",
             "type": "string"
+          },
+          "retain_source": {
+            "description": "Keep the original source file instead of deleting it when the app's retention window ends (7 days after ready by default). A retained source is billed as storage at EUR 0.020 per GB-month and appears on the invoice as Retained source videos.",
+            "type": "boolean"
           },
           "tags": {
             "description": "Freeform tags to attach to the video.",
@@ -1112,6 +1126,68 @@
               "number"
             ]
           },
+          "guide_page": {
+            "description": "The video's own guide page setting: default (follow the app's hosting default), on or off. Set via the dashboard or VideoService.Update (guide_page).",
+            "type": "string"
+          },
+          "guide_page_enabled": {
+            "description": "Whether the video's guide page is on: guide_page when it is on or off, the app's hosting default when it is default. The page itself (playback.guide_url) exists only when this is true, the video is ready and public or unlisted, and it has ready insights or a generated transcript.",
+            "type": "boolean"
+          },
+          "highlights": {
+            "description": "Highlight clips cut from this video (generate_highlights), in video order. Each moves from pending to ready or failed; a ready one carries playback_url, a short MP4.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "duration_seconds": {
+                  "type": [
+                    "null",
+                    "number"
+                  ]
+                },
+                "end_seconds": {
+                  "type": "number"
+                },
+                "error_code": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "job_id": {
+                  "description": "The clip job that renders it, billed as its clipped minutes at the encoding rate (no processing fee).",
+                  "type": "string"
+                },
+                "playback_url": {
+                  "description": "Fetchable MP4 URL of the clip, present once ready. Signed and short-lived on a token-auth delivery zone, so fetch a fresh one via get_video rather than storing it.",
+                  "type": "string"
+                },
+                "poster_url": {
+                  "type": "string"
+                },
+                "start_seconds": {
+                  "type": "number"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "status",
+                "start_seconds",
+                "end_seconds"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -1133,6 +1209,10 @@
             "properties": {
               "expires_at": {
                 "description": "RFC 3339 time at which hls_url stops working. Absent when hls_url is unsigned and durable. Does not apply to player_url.",
+                "type": "string"
+              },
+              "guide_url": {
+                "description": "Durable, shareable guide page: the player with the video's AI insights (summary, chapters, key points, questions, highlights, terms, topics) and full transcript. Present only when the video's guide page is on (guide_page_enabled), the video is public or unlisted, and it has ready insights or a generated transcript to show. Never expires.",
                 "type": "string"
               },
               "hls_url": {
@@ -1218,6 +1298,24 @@
               "array"
             ]
           },
+          "source_deleted_at": {
+            "description": "When the original source file was deleted. Re-processing then needs a progressive rendition or a fresh upload.",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "source_expires_at": {
+            "description": "When the original source file will be deleted (renditions and playback are unaffected). Absent when the source is retained, already deleted, or not stored.",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "source_pinned": {
+            "description": "True when the original source file is retained past the app's retention window. Retained sources are billed as storage (Retained source videos on the invoice).",
+            "type": "boolean"
+          },
           "status": {
             "type": "string"
           },
@@ -1246,7 +1344,10 @@
           "status",
           "visibility",
           "renditions",
-          "created_at"
+          "created_at",
+          "source_pinned",
+          "guide_page_enabled",
+          "guide_page"
         ],
         "type": "object"
       }
@@ -1254,7 +1355,7 @@
     {
       "name": "generate_captions",
       "title": "Generate AI captions",
-      "description": "Generate AI captions (subtitles) for a hosted video by id (vid_...). Creates a billable captions job: speech is transcribed into a WebVTT subtitle track in the given language (default \"auto\" to detect the spoken language), attached to the video when the job completes. Billed per source minute; the fee is only charged when a caption track is actually delivered. Idempotent per video+language: repeating the call returns the existing job instead of creating and billing a new one. Set insights: true to also get AI insights over the transcript (title suggestions, summary, key points, chapters, questions, key terms, quotable highlights, topics), billed as a separate per-video + per-minute fee and only when produced; the transcript text is processed by Anthropic. Insights arrive after the captions — poll get_job_status or get_video.",
+      "description": "Generate AI captions (subtitles) for a hosted video by id (vid_...). Creates a billable captions job: speech is transcribed into a WebVTT subtitle track in the given language (default \"auto\" to detect the spoken language), attached to the video when the job completes. The captions themselves are included with hosting (no captions fee); the job's processing fee applies. Idempotent per video+language: repeating the call returns the existing job instead of creating and billing a new one. Set insights: true to also get AI insights over the transcript (title suggestions, summary, key points, chapters, questions, key terms, quotable highlights, topics), billed as a separate per-video + per-minute fee and only when produced; the transcript text is processed by Anthropic. Insights arrive after the captions — poll get_job_status or get_video. Pass translations to also translate the captions (EUR 0.02 per source minute per language, at least EUR 0.05 per language, delivered languages only).",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -1264,6 +1365,45 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "cue_style": {
+            "additionalProperties": false,
+            "description": "How the captions are cut into cues. Omit for the app's default (else standard). No pricing effect.",
+            "properties": {
+              "max_chars_per_line": {
+                "description": "Most characters on one line of a cue, 20 to 60. Overrides the preset.",
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "max_cue_duration_ms": {
+                "description": "Longest time one cue stays on screen in milliseconds, 2000 to 10000. Overrides the preset.",
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "max_lines": {
+                "description": "Most lines in one cue, 1 to 3. Overrides the preset.",
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "preset": {
+                "description": "compact (one line of 42 characters, at most 4 s), standard (the default: two lines of 42, at most 7 s) or long (two lines of 50, at most 8 s).",
+                "type": "string"
+              }
+            },
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "glossary": {
+            "description": "Optional names and terms as they should be spelled in the captions, one per line, at most 4000 characters; a line may add the wrong spelling to replace in parentheses (e.g. \"данъци (не данаци)\"). Only used by the AI correction pass over the captions, which runs when insights is true; ignored otherwise. No pricing effect.",
+            "type": "string"
+          },
           "insights": {
             "description": "Also produce AI insights over the transcript (summary, chapters, key points, questions, terms, highlights, topics). Separately billed, only when produced. Refused on deployments without the feature.",
             "type": "boolean"
@@ -1275,6 +1415,16 @@
           "language": {
             "description": "ISO 639-2 language code for the captions (e.g. eng, spa, bul). Defaults to \"auto\" to detect the spoken language.",
             "type": "string"
+          },
+          "translations": {
+            "description": "Also translate the captions into these ISO 639-2 languages (e.g. ger, spa), at most 10. EUR 0.02 per source minute per language, at least EUR 0.05 per language, only for languages delivered. The caption text is processed by Anthropic.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           },
           "video_id": {
             "description": "Hosted video id to caption (vid_...).",
@@ -1302,6 +1452,15 @@
           "status": {
             "type": "string"
           },
+          "translations": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "video_id": {
             "type": "string"
           }
@@ -1310,9 +1469,9 @@
       }
     },
     {
-      "name": "generate_insights",
-      "title": "Generate AI insights",
-      "description": "Generate AI insights (title suggestions, summary, key points, chapters, questions, key terms, quotable highlights, topics) for a hosted video by id (vid_...) from its existing AI captions; nothing is re-transcribed. EUR 0.02 per video + EUR 0.005 per source minute, charged only when the insights are ready. Pass language when the video has captions in several languages. Idempotent while pending: repeating the call returns the pending entry without billing again; once it is ready or failed, a new call regenerates (billed again). A video without captions is refused: run generate_captions first. The transcript text is processed by Anthropic. Poll get_video until the entry's status is \"ready\".",
+      "name": "generate_highlights",
+      "title": "Generate highlight clips",
+      "description": "Cut short highlight clips (MP4) from a hosted video by id (vid_...) around the quotable moments its ready AI insights picked. Up to max_count clips (default 5), each 8 to 60 seconds by default, rendered at the video's top rendition. Each clip is a clip job billed at your encoding rate on its clipped minutes only (no per-job processing fee). Idempotent while pending: repeating the call returns the same clips without billing again; once they finished, a new call replaces them. A video without ready insights is refused with highlights_require_insights: run generate_insights first. Poll get_video until each highlight's status is \"ready\"; its playback_url is the clip.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -1322,6 +1481,132 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "language": {
+            "description": "ISO 639-2 language of the insights to use (e.g. eng). Needed only when the video has insights in several languages.",
+            "type": "string"
+          },
+          "max_count": {
+            "description": "Maximum number of clips, 1 to 10. Default 5.",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "max_seconds": {
+            "description": "Longest clip in seconds, 1 to 300. Default 60.",
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "min_seconds": {
+            "description": "Shortest clip in seconds, 1 to 300. Default 8.",
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "padding_seconds": {
+            "description": "Seconds added before and after each quote so words are not cut, 0 to 10. Default 1.5.",
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "video_id": {
+            "description": "Hosted video id (vid_...) with ready AI insights to cut highlights from.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "video_id"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "highlights": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "duration_seconds": {
+                  "type": [
+                    "null",
+                    "number"
+                  ]
+                },
+                "end_seconds": {
+                  "type": "number"
+                },
+                "error_code": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "job_id": {
+                  "description": "The clip job that renders it, billed as its clipped minutes at the encoding rate (no processing fee).",
+                  "type": "string"
+                },
+                "playback_url": {
+                  "description": "Fetchable MP4 URL of the clip, present once ready. Signed and short-lived on a token-auth delivery zone, so fetch a fresh one via get_video rather than storing it.",
+                  "type": "string"
+                },
+                "poster_url": {
+                  "type": "string"
+                },
+                "start_seconds": {
+                  "type": "number"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "status",
+                "start_seconds",
+                "end_seconds"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "video_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "video_id",
+          "highlights"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "generate_insights",
+      "title": "Generate AI insights",
+      "description": "Generate AI insights (title suggestions, summary, key points, chapters, questions, key terms, quotable highlights, topics) for a hosted video by id (vid_...) from its existing AI captions; nothing is re-transcribed. EUR 0.05 per video + EUR 0.005 per source minute, charged only when the insights are ready. Pass language when the video has captions in several languages. Idempotent while pending: repeating the call returns the pending entry without billing again; once it is ready or failed, a new call regenerates (billed again). A video without captions is refused: run generate_captions first. The transcript text is processed by Anthropic. Poll get_video until the entry's status is \"ready\".",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "glossary": {
+            "description": "Optional names and terms as they should be spelled in the insights text, one per line, at most 4000 characters (e.g. \"данъци (не данаци)\"). The existing captions are not changed. No pricing effect.",
+            "type": "string"
+          },
           "hint": {
             "description": "Optional guidance about audience, tone or content type, at most 300 characters (e.g. \"Beginner cooking class\").",
             "type": "string"
@@ -1952,7 +2237,7 @@
     {
       "name": "get_pricing",
       "title": "Get prices",
-      "description": "Return the prices this app pays, in EUR: every chargeable item (encoding per codec, the resolution, quality and feature multipliers, the captions, insights and processing fees, hosting storage and delivery) with its rate and unit, custom: true where this account has a custom rate, and the public list price beside it. Encoding cost per output is the codec's base_price x output minutes x the codec, resolution, quality, feature and frame-rate multipliers. Prices are fixed when work is created, so a change applies to jobs created after it.",
+      "description": "Return the prices this app pays, in EUR: every chargeable item (encoding per codec, the resolution, quality and feature multipliers, the captions, insights and processing fees, hosting storage, and delivery priced per GB for each delivery region, by the region that served the bytes) with its rate and unit, custom: true where this account has a custom rate, and the public list price beside it. Encoding cost per output is the codec's base_price x output minutes x the codec, resolution, quality, feature and frame-rate multipliers. Prices are fixed when work is created, so a change applies to jobs created after it.",
       "annotations": {
         "readOnlyHint": true,
         "idempotentHint": false,
@@ -2162,7 +2447,7 @@
     {
       "name": "get_usage",
       "title": "Get usage and cost",
-      "description": "Return hosting usage and cost for a billing month: videos encoded, encoding minutes, average storage, egress, request counts, and per-line and total cost in EUR. Defaults to the current month; pass month as \"YYYY-MM\" for a specific period.",
+      "description": "Return hosting usage and cost for a billing month: videos encoded, encoding minutes, average storage, egress, request counts, and per-line and total cost in EUR. Storage and egress cost are what was billed for days already billed, plus an estimate at the current rate from hosting_estimated_from on. Delivery is billed per GB at the rate of the delivery region that served it, and egress_by_region breaks egress and its cost down by that region (an empty region is delivery from before regional pricing). Defaults to the current month; pass month as \"YYYY-MM\" for a specific period.",
       "annotations": {
         "readOnlyHint": true,
         "idempotentHint": false,
@@ -2194,6 +2479,28 @@
                 "date": {
                   "type": "string"
                 },
+                "egress_by_region": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "egress_bytes": {
+                        "type": "integer"
+                      },
+                      "region": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "region",
+                      "egress_bytes"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
                 "egress_bytes": {
                   "type": "integer"
                 },
@@ -2221,6 +2528,39 @@
               "array"
             ]
           },
+          "egress_by_region": {
+            "description": "Delivery by the region that served it, canonical region order with the pre-regional (empty region) entry last. Entries sum to egress_gb and egress_cost to within 0.000001.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "egress_bytes": {
+                  "type": "integer"
+                },
+                "egress_cost": {
+                  "description": "Delivery cost for this region, in EUR, with the same billed-plus-estimate semantics as egress_cost.",
+                  "type": "number"
+                },
+                "egress_gb": {
+                  "type": "number"
+                },
+                "region": {
+                  "description": "Delivery region that served the bytes (europe, north_america, asia_oceania, south_america, middle_east_africa); empty for delivery metered before delivery was priced per region, billed at the former single rate.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "region",
+                "egress_bytes",
+                "egress_gb",
+                "egress_cost"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "egress_cost": {
             "type": "number"
           },
@@ -2233,10 +2573,23 @@
           "encoding_minutes": {
             "type": "number"
           },
+          "hosting_estimated_from": {
+            "type": "string"
+          },
+          "retained_source_cost": {
+            "description": "Cost of retained original source files so far (invoice line Retained source videos), at the storage rate.",
+            "type": "number"
+          },
+          "retained_source_gb_avg": {
+            "description": "Average GB of retained (pinned) original source files. Sources inside their retention window are free and not counted.",
+            "type": "number"
+          },
           "storage_cost": {
+            "description": "Cost of deliverables storage so far (invoice line Hosting — storage).",
             "type": "number"
           },
           "storage_gb_avg": {
+            "description": "Average stored GB of deliverables (renditions, manifests, posters). Excludes original source files.",
             "type": "number"
           },
           "total_cost": {
@@ -2264,12 +2617,16 @@
           "encoding_cost",
           "storage_gb_avg",
           "storage_cost",
+          "retained_source_gb_avg",
+          "retained_source_cost",
           "videos_hosted",
           "egress_gb",
           "egress_cost",
+          "egress_by_region",
           "total_requests",
           "total_cost",
-          "daily"
+          "daily",
+          "hosting_estimated_from"
         ],
         "type": "object"
       }
@@ -2320,6 +2677,68 @@
               "number"
             ]
           },
+          "guide_page": {
+            "description": "The video's own guide page setting: default (follow the app's hosting default), on or off. Set via the dashboard or VideoService.Update (guide_page).",
+            "type": "string"
+          },
+          "guide_page_enabled": {
+            "description": "Whether the video's guide page is on: guide_page when it is on or off, the app's hosting default when it is default. The page itself (playback.guide_url) exists only when this is true, the video is ready and public or unlisted, and it has ready insights or a generated transcript.",
+            "type": "boolean"
+          },
+          "highlights": {
+            "description": "Highlight clips cut from this video (generate_highlights), in video order. Each moves from pending to ready or failed; a ready one carries playback_url, a short MP4.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "duration_seconds": {
+                  "type": [
+                    "null",
+                    "number"
+                  ]
+                },
+                "end_seconds": {
+                  "type": "number"
+                },
+                "error_code": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "job_id": {
+                  "description": "The clip job that renders it, billed as its clipped minutes at the encoding rate (no processing fee).",
+                  "type": "string"
+                },
+                "playback_url": {
+                  "description": "Fetchable MP4 URL of the clip, present once ready. Signed and short-lived on a token-auth delivery zone, so fetch a fresh one via get_video rather than storing it.",
+                  "type": "string"
+                },
+                "poster_url": {
+                  "type": "string"
+                },
+                "start_seconds": {
+                  "type": "number"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "status",
+                "start_seconds",
+                "end_seconds"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -2341,6 +2760,10 @@
             "properties": {
               "expires_at": {
                 "description": "RFC 3339 time at which hls_url stops working. Absent when hls_url is unsigned and durable. Does not apply to player_url.",
+                "type": "string"
+              },
+              "guide_url": {
+                "description": "Durable, shareable guide page: the player with the video's AI insights (summary, chapters, key points, questions, highlights, terms, topics) and full transcript. Present only when the video's guide page is on (guide_page_enabled), the video is public or unlisted, and it has ready insights or a generated transcript to show. Never expires.",
                 "type": "string"
               },
               "hls_url": {
@@ -2426,6 +2849,24 @@
               "array"
             ]
           },
+          "source_deleted_at": {
+            "description": "When the original source file was deleted. Re-processing then needs a progressive rendition or a fresh upload.",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "source_expires_at": {
+            "description": "When the original source file will be deleted (renditions and playback are unaffected). Absent when the source is retained, already deleted, or not stored.",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "source_pinned": {
+            "description": "True when the original source file is retained past the app's retention window. Retained sources are billed as storage (Retained source videos on the invoice).",
+            "type": "boolean"
+          },
           "status": {
             "type": "string"
           },
@@ -2454,7 +2895,10 @@
           "status",
           "visibility",
           "renditions",
-          "created_at"
+          "created_at",
+          "source_pinned",
+          "guide_page_enabled",
+          "guide_page"
         ],
         "type": "object"
       }
@@ -3342,6 +3786,195 @@
       }
     },
     {
+      "name": "restyle_captions",
+      "title": "Restyle AI captions",
+      "description": "Re-cut a hosted video's existing AI captions (vid_...) into a new cue style without transcribing again: compact (one line of 42 characters, at most 4 s on screen), standard (two lines of 42, at most 7 s) or long (two lines of 50, at most 8 s), with optional explicit limits. Omit cue_style to re-cut into the app's default. Free. A language keeps one caption track per style: when it already has the requested style, that track's caption file, transcript and player rendition are replaced when the job completes; otherwise the style may be added next to the existing one (adds_variant), and viewers can switch between them. make_default makes it the language's default. Translations keep their cues and show as stale until translated again. Refused with captions_required when the video has no AI captions, and with captions_job_in_flight while another captions job of that language runs. Poll get_job_status or get_video until the job completes.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "cue_style": {
+            "additionalProperties": false,
+            "description": "The cue style to cut into. Omit to re-cut into the app's default (else standard).",
+            "properties": {
+              "max_chars_per_line": {
+                "description": "Most characters on one line of a cue, 20 to 60. Overrides the preset.",
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "max_cue_duration_ms": {
+                "description": "Longest time one cue stays on screen in milliseconds, 2000 to 10000. Overrides the preset.",
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "max_lines": {
+                "description": "Most lines in one cue, 1 to 3. Overrides the preset.",
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "preset": {
+                "description": "compact (one line of 42 characters, at most 4 s), standard (the default: two lines of 42, at most 7 s) or long (two lines of 50, at most 8 s).",
+                "type": "string"
+              }
+            },
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "language": {
+            "description": "ISO 639-2 language of the AI caption track to restyle. Needed only when the video has AI captions in several languages.",
+            "type": "string"
+          },
+          "make_default": {
+            "description": "Make this style the language's default once the job completes (the one the player selects). Default false: a new style is added next to the default.",
+            "type": "boolean"
+          },
+          "video_id": {
+            "description": "Hosted video id (vid_...) whose existing AI captions to re-cut.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "video_id"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "adds_variant": {
+            "description": "True when the job adds a new style version of the language; false when it re-cuts the existing one in place.",
+            "type": "boolean"
+          },
+          "cue_style": {
+            "additionalProperties": false,
+            "description": "The resolved style the job cuts the cues in.",
+            "properties": {
+              "max_chars_per_line": {
+                "description": "Most characters on one line of a cue, 20 to 60. Overrides the preset.",
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "max_cue_duration_ms": {
+                "description": "Longest time one cue stays on screen in milliseconds, 2000 to 10000. Overrides the preset.",
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "max_lines": {
+                "description": "Most lines in one cue, 1 to 3. Overrides the preset.",
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "preset": {
+                "description": "compact (one line of 42 characters, at most 4 s), standard (the default: two lines of 42, at most 7 s) or long (two lines of 50, at most 8 s).",
+                "type": "string"
+              }
+            },
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "job_id": {
+            "description": "The restyle job (job_...).",
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "style_variant": {
+            "description": "The style version of the language the job writes: compact, standard or long.",
+            "type": "string"
+          },
+          "video_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "video_id",
+          "language",
+          "cue_style",
+          "style_variant",
+          "adds_variant"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "set_default_caption_style",
+      "title": "Set the default caption style",
+      "description": "Make another of a language's existing AI caption styles (compact, standard or long; restyle_captions adds one) its default: the one the player selects for the language, labeled with the language name alone. The previous default stays available as \"\u003clanguage\u003e (\u003cstyle\u003e)\". Translations of the language show as stale until translated again. Free and immediate. Refused with caption_style_not_found when the language has no such style, and with captions_job_in_flight while a captions job of that language runs.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "description": "ISO 639-2 language of the AI captions (e.g. bul, eng).",
+            "type": "string"
+          },
+          "style_variant": {
+            "description": "The style to make the language's default: compact, standard or long. It must already exist (restyle_captions adds one).",
+            "type": "string"
+          },
+          "video_id": {
+            "description": "Hosted video id (vid_...).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "video_id",
+          "language",
+          "style_variant"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "type": "string"
+          },
+          "style_variant": {
+            "description": "The language's default style now.",
+            "type": "string"
+          },
+          "video_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "video_id",
+          "language",
+          "style_variant"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "name": "set_spend_limit",
       "title": "Set spend limit",
       "description": "Set or clear this app's monthly transcoding spend limit, in EUR. Requires an organization owner or admin signed in through the browser; API-key sessions cannot change it. Pass monthly_spend_limit_eur to set a limit (greater than 0), or clear: true to remove this app's own limit — one or the other, never both and never neither. Returns the previous and the new EFFECTIVE limit with the rung it comes from, plus the current period's spend: a limit set above a plan or platform ceiling stores fine and changes nothing, because the lower ceiling still binds. Lowering the limit below the period's spend blocks the NEXT job; jobs already queued or running are never stopped.",
@@ -3434,6 +4067,114 @@
           "currency",
           "period_start",
           "period_end"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "translate_captions",
+      "title": "Translate AI captions",
+      "description": "Translate a hosted video's existing AI captions (vid_...) into other languages (ISO 639-2, e.g. eng, ger, spa; up to 10); nothing is re-transcribed. Each language gets a caption track with the source cues' exact timing, its transcript, and a caption rendition in the video's player; with include_insights (default true) the video's ready insights are translated as well. EUR 0.02 per source minute per language, at least EUR 0.05 per language, charged only for languages delivered. A language a still-running translation already covers is listed under in_flight instead of being requested again. Refused with captions_required when the video has no AI captions: run generate_captions first, and with captions_job_in_flight while a restyle of the source language runs. The caption text is processed by Anthropic. Poll get_video or get_job_status until the job completes.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "include_insights": {
+            "description": "Also translate the video's ready insights in the source language. Default true.",
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "source_language": {
+            "description": "ISO 639-2 language of the AI caption track to translate from. Needed only when the video has AI captions in several languages.",
+            "type": "string"
+          },
+          "target_languages": {
+            "description": "ISO 639-2 languages to translate into (e.g. eng, ger, spa), 1 to 10.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "video_id": {
+            "description": "Hosted video id (vid_...) whose existing AI captions to translate.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "video_id",
+          "target_languages"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "estimated_fee_eur": {
+            "description": "Estimated fee in EUR (source minutes x languages x your per-language-minute rate, list EUR 0.02, at least the per-language minimum, list EUR 0.05, per language); charged only for languages delivered.",
+            "type": "number"
+          },
+          "in_flight": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "job_id": {
+                  "type": "string"
+                },
+                "language": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "language",
+                "job_id"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "insights_included": {
+            "type": "boolean"
+          },
+          "job_id": {
+            "description": "The translation job (job_...); empty when every language was already in flight.",
+            "type": "string"
+          },
+          "source_language": {
+            "type": "string"
+          },
+          "target_languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "video_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "video_id",
+          "source_language",
+          "target_languages",
+          "in_flight",
+          "estimated_fee_eur",
+          "insights_included"
         ],
         "type": "object"
       }

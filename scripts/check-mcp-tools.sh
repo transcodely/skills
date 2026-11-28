@@ -56,6 +56,30 @@ elif (int(m.group(1)), int(m.group(2))) != (len(server_all), len(server_ro)):
 if not table_all:
     bad("matched no tool names in the table at all; the parser has drifted")
 
+# Any other place that states a tool count, in digits or in words, must state
+# the real total or the real read-only count. The MCP section's sentence is
+# held above; this catches a second claim (README, another SKILL.md section)
+# that would otherwise keep a stale number after a re-vendor.
+WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight",
+         "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen",
+         "sixteen", "seventeen", "eighteen", "nineteen"]
+TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
+word_value = {w: i for i, w in enumerate(WORDS)}
+for t, tens in enumerate(TENS, start=2):
+    word_value[tens] = t * 10
+    for u in range(1, 10):
+        word_value[f"{tens}-{WORDS[u]}"] = t * 10 + u
+numeral = "|".join([r"\d+"] + sorted(word_value, key=len, reverse=True))
+count_phrase = re.compile(rf"\b({numeral})(?:\*\*)?\s+(?:\w+\s+)?(?:MCP\s+)?tools\b", re.I)
+legit = {len(server_all), len(server_ro)}
+for label, path in [("SKILL.md", skill_path), ("README.md", "README.md")]:
+    text = open(path, encoding="utf-8").read()
+    for m in count_phrase.finditer(text):
+        raw = m.group(1).lower()
+        n = int(raw) if raw.isdigit() else word_value[raw]
+        if n not in legit:
+            bad(f'{label} says "{m.group(0)}"; the server has {len(server_all)} tools, {len(server_ro)} read-only')
+
 if fail:
     sys.exit(1)
 print(f"MCP table matches the tool export: {len(server_all)} tools, {len(server_ro)} read-only")
